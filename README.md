@@ -15,8 +15,15 @@ CLI on each worker machine, logged into that machine's Claude account.
 ## Start the coordinator (one machine on the LAN)
 
 ```sh
-ORCH_TOKEN=pick-a-shared-secret node src/server.js
+./server.sh pick-a-shared-secret
 # -> listening on http://0.0.0.0:7777
+```
+
+`server.sh` takes `[token] [port]`, both optional (defaults: `dev-token`,
+`7777`). It prints the LAN address workers should use. The long form:
+
+```sh
+ORCH_TOKEN=pick-a-shared-secret node src/server.js
 ```
 
 Open `http://<coordinator-host>:7777/` for the built-in dashboard,
@@ -43,6 +50,15 @@ For production: `npm run build && npm start`.
 ## Start a worker (on each Claude account's machine)
 
 ```sh
+./client.sh http://<coordinator-host>:7777 pick-a-shared-secret account-1 /path/to/the/shared/project
+```
+
+`client.sh` takes `[coordinator] [token] [name] [project]`, all optional —
+defaults are `http://127.0.0.1:7777`, `dev-token`, the machine's hostname,
+and the current folder. It refuses to start if `claude` is not installed.
+The long form:
+
+```sh
 ORCH_SERVER=http://<coordinator-host>:7777 \
 ORCH_TOKEN=pick-a-shared-secret \
 ORCH_WORKER_NAME=davids-mac \
@@ -52,7 +68,9 @@ node src/worker.js
 
 The worker will:
 1. Register, heartbeat every 20s, hold an SSE stream for incoming jobs.
-2. Run each job as `claude -p "<prompt>"` from `ORCH_PROJECT`.
+2. Run each job as `claude -p "<prompt>"` from `ORCH_PROJECT`. Set
+   `ORCH_CLAUDE_DISABLE_THINKING=1` when the selected model or gateway rejects
+   Claude Code's `thinking` request parameter.
 3. Report the result back with a one-line summary + any file paths mentioned.
 4. Subscribe to the global update stream; append other workers' summaries to
    `<project>/context/updates.md`. The next job's prompt includes the tail of
@@ -91,6 +109,7 @@ in-flight jobs wins; ties broken by fewest-done (keeps the spread fair).
 | `ORCH_WORKER_TAGS` | `` | comma-separated routing tags |
 | `ORCH_PROJECT` | cwd | project root the worker runs `claude` in |
 | `ORCH_CLAUDE_BIN` | `claude` | override path to the Claude CLI |
+| `ORCH_CLAUDE_DISABLE_THINKING` | `` | set to `1` to omit Claude Code's `thinking` request parameter |
 
 ## Not in V1
 
@@ -113,24 +132,20 @@ secret and use it everywhere; the examples below call it `pick-a-shared-secret`.
 ```sh
 git clone https://github.com/Caleb-Goodnite/orchestration.git
 cd orchestration
-ORCH_TOKEN=pick-a-shared-secret node src/server.js
+./server.sh pick-a-shared-secret
 ```
 
-Note the machine's LAN address (`ipconfig getifaddr en0` on macOS, or
-`hostname -I` on Linux). The coordinator prints `http://0.0.0.0:7777`.
+`server.sh` prints the LAN address workers should use, so you don't have to
+look it up.
 
 2. Workers, once per Claude account, each on its own machine. Point
-`ORCH_PROJECT` at a local checkout of the repo the jobs should edit:
+the project argument at a local checkout of the repo the jobs should edit:
 
 ```sh
-ORCH_SERVER=http://<coordinator-lan-ip>:7777 \
-ORCH_TOKEN=pick-a-shared-secret \
-ORCH_WORKER_NAME=account-1 \
-ORCH_PROJECT=/path/to/the/shared/project \
-node src/worker.js
+./client.sh http://<coordinator-lan-ip>:7777 pick-a-shared-secret account-1 /path/to/the/shared/project
 ```
 
-Repeat with a different `ORCH_WORKER_NAME` for each account. Add
+Repeat with a different name for each account. Add
 `ORCH_WORKER_TAGS=frontend` (comma-separated) to limit which jobs a worker
 takes.
 

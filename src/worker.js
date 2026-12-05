@@ -17,6 +17,7 @@ const NAME = process.env.ORCH_WORKER_NAME || os.hostname();
 const TAGS = (process.env.ORCH_WORKER_TAGS || '').split(',').map(s => s.trim()).filter(Boolean);
 const PROJECT = resolve(process.env.ORCH_PROJECT || process.cwd());
 const CLAUDE_BIN = process.env.ORCH_CLAUDE_BIN || 'claude';
+const DISABLE_THINKING = process.env.ORCH_CLAUDE_DISABLE_THINKING === '1';
 const ID_FILE = join(os.homedir(), '.claude-orchestra-worker-id');
 
 const WORKER_ID = (() => {
@@ -100,7 +101,10 @@ function runClaude(prompt, cwd) {
   return new Promise((resolve) => {
     const child = spawn(CLAUDE_BIN, ['-p', prompt], {
       cwd: cwd || PROJECT,
-      env: process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: DISABLE_THINKING
+        ? { ...process.env, CLAUDE_CODE_DISABLE_THINKING: '1' }
+        : process.env,
     });
     let out = '', err = '';
     child.stdout.on('data', d => { out += d.toString(); });
