@@ -1,12 +1,20 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { LiquidGlass } from './LiquidGlass.jsx';
+import { GlassWindow } from './LiquidGlass.jsx';
 
 const api = (path, opts) =>
   fetch('/api/proxy' + path, {
     ...opts,
     headers: { 'content-type': 'application/json', ...(opts?.headers || {}) },
   }).then((r) => r.json());
+
+function relTime(ts) {
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h';
+  return Math.floor(s / 86400) + 'd';
+}
 
 export function Dashboard() {
   const [health, setHealth] = useState(null);
@@ -68,177 +76,159 @@ export function Dashboard() {
   };
 
   const broadcast = async () => {
-    const summary = window.prompt('Broadcast a context update to all workers:');
-    if (!summary) return;
-    await api('/updates', {
-      method: 'POST',
-      body: JSON.stringify({ summary }),
-    });
+    const s = window.prompt('Broadcast a context update to all workers:');
+    if (!s) return;
+    await api('/updates', { method: 'POST', body: JSON.stringify({ summary: s }) });
   };
+
+  const onlineCount = workers.filter((w) => w.online).length;
 
   return (
     <main className="page">
-      <header className="hero">
-        <div>
-          <h1>Claude Orchestra</h1>
-          <p className="sub">
-            Dispatch work across every Claude Code account on the LAN. The
-            least-loaded worker picks each job; summaries stream back to
-            everyone so no account falls out of sync.
-          </p>
-        </div>
-        <div className="health">
-          {health ? (
-            <>
-              <span><b>{health.workers}</b> workers</span>
-              <span><b>{health.jobs}</b> jobs</span>
-              <span><b>{health.queued}</b> queued</span>
-            </>
-          ) : (
-            <span>connecting…</span>
-          )}
-        </div>
-      </header>
-
-      <div className="grid">
-        <LiquidGlass>
-          <div className="panel-title">Submit a job</div>
-          <div className="stack">
-            <textarea
-              placeholder="e.g. Refactor src/api/users.ts to use the new DB client"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
-              }}
-            />
-            <div className="row">
-              <input
-                placeholder="tags (comma-separated, optional)"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                style={{ flex: 1 }}
-              />
-              <button
-                className="primary"
-                onClick={submit}
-                disabled={submitting || !prompt.trim()}
-              >
-                {submitting ? 'Dispatching…' : 'Dispatch (⌘↵)'}
-              </button>
-              <button onClick={broadcast}>Broadcast update</button>
-            </div>
+      <GlassWindow>
+        <div className="titlebar">
+          <div className="title">
+            Orchestra <span className="dim">· claude code · LAN</span>
           </div>
-        </LiquidGlass>
+          <div className="stats">
+            <span><span className="k">workers</span><span className="v">{onlineCount}/{workers.length || 0}</span></span>
+            <span><span className="k">queued</span><span className="v">{health?.queued ?? '—'}</span></span>
+            <span><span className="k">jobs</span><span className="v">{health?.jobs ?? '—'}</span></span>
+          </div>
+        </div>
 
-        <LiquidGlass>
-          <div className="panel-title">Workers</div>
-          {workers.length === 0 ? (
-            <div className="empty">No workers registered yet.</div>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Status</th>
-                  <th>In flight</th>
-                  <th>Done</th>
-                  <th>Tags</th>
-                </tr>
-              </thead>
-              <tbody>
-                {workers.map((w) => (
-                  <tr key={w.id}>
-                    <td>
-                      <div>{w.name}</div>
-                      <div className="mono" style={{ opacity: 0.6 }}>{w.id.slice(0, 8)}</div>
-                    </td>
-                    <td>
-                      <span className={`pill ${w.online ? 'on' : 'off'}`}>
-                        <span className="dot" />
+        <div className="body">
+          <div className="col">
+            <div className="block submit">
+              <div className="section-head">
+                <h2>Dispatch</h2>
+                <span className="meta">least-loaded worker wins</span>
+              </div>
+              <textarea
+                placeholder="Describe the change. e.g. Refactor src/api/users.ts to use the new DB client."
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
+                }}
+              />
+              <div className="actions">
+                <input
+                  placeholder="tags (optional)"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  style={{ width: 180 }}
+                />
+                <span className="spacer" />
+                <button onClick={broadcast} title="Broadcast a context update to all workers">
+                  Broadcast
+                </button>
+                <button
+                  className="primary"
+                  onClick={submit}
+                  disabled={submitting || !prompt.trim()}
+                >
+                  {submitting ? 'Dispatching' : 'Dispatch'}
+                  <span style={{ opacity: 0.5, marginLeft: 6 }}>⌘↵</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="block">
+              <div className="section-head">
+                <h2>Workers</h2>
+                <span className="meta">{onlineCount} online</span>
+              </div>
+              {workers.length === 0 ? (
+                <div className="empty">
+                  No workers yet. Run <code>node src/worker.js</code> on each Claude machine.
+                </div>
+              ) : (
+                <div className="list">
+                  {workers.map((w) => (
+                    <div className="row" key={w.id}>
+                      <span className={`status ${w.online ? 'on' : 'off'}`}>
                         {w.online ? 'online' : 'offline'}
                       </span>
-                    </td>
-                    <td>{w.inflight}</td>
-                    <td>
-                      {w.done}
-                      {w.failed ? ` · ${w.failed} failed` : ''}
-                    </td>
-                    <td className="mono">{(w.tags || []).join(', ') || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </LiquidGlass>
-      </div>
-
-      <div style={{ height: 24 }} />
-
-      <div className="grid">
-        <LiquidGlass>
-          <div className="panel-title">Recent jobs</div>
-          {jobs.length === 0 ? (
-            <div className="empty">Nothing dispatched yet.</div>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Status</th>
-                  <th>Worker</th>
-                  <th>Prompt</th>
-                </tr>
-              </thead>
-              <tbody>
-                {jobs.slice(0, 12).map((j) => (
-                  <tr key={j.id}>
-                    <td className="mono">{j.id.slice(0, 8)}</td>
-                    <td>
-                      <span className={`pill ${j.status}`}>
-                        <span className="dot" />
-                        {j.status}
-                      </span>
-                    </td>
-                    <td className="mono">{j.workerId ? j.workerId.slice(0, 8) : '—'}</td>
-                    <td style={{ color: 'var(--ink-muted)' }}>
-                      {j.prompt.replace(/\s+/g, ' ').slice(0, 90)}
-                      {j.prompt.length > 90 ? '…' : ''}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </LiquidGlass>
-
-        <LiquidGlass>
-          <div className="panel-title">Live code updates</div>
-          <div className="updates">
-            {updates.length === 0 ? (
-              <div className="empty">Summaries from completed jobs will stream in here.</div>
-            ) : (
-              updates.map((u, i) => (
-                <div className="update" key={i}>
-                  <div className="meta">
-                    {new Date(u.at).toLocaleTimeString()} · {(u.workerId || 'external').slice(0, 8)}
-                  </div>
-                  <div>{u.summary}</div>
-                  {u.files && u.files.length > 0 && (
-                    <div
-                      className="mono"
-                      style={{ opacity: 0.6, marginTop: 4, fontSize: 12 }}
-                    >
-                      {u.files.slice(0, 4).join(' · ')}
-                      {u.files.length > 4 ? ' · …' : ''}
+                      <div className="name">
+                        {w.name}
+                        <span className="sub">{w.id.slice(0, 8)}</span>
+                      </div>
+                      <div className="num">
+                        <span className="k">in </span>{w.inflight}
+                        <span className="k" style={{ marginLeft: 10 }}>done </span>{w.done}
+                        {w.failed ? (
+                          <>
+                            <span className="k" style={{ marginLeft: 10 }}>fail </span>
+                            {w.failed}
+                          </>
+                        ) : null}
+                      </div>
                     </div>
-                  )}
+                  ))}
                 </div>
-              ))
-            )}
+              )}
+            </div>
           </div>
-        </LiquidGlass>
-      </div>
+
+          <div className="col">
+            <div className="block">
+              <div className="section-head">
+                <h2>Jobs</h2>
+                <span className="meta">last {Math.min(jobs.length, 8)}</span>
+              </div>
+              {jobs.length === 0 ? (
+                <div className="empty">Nothing dispatched yet.</div>
+              ) : (
+                <div className="list">
+                  {jobs.slice(0, 8).map((j) => (
+                    <div className="job" key={j.id}>
+                      <div className="head">
+                        <span className={`status ${j.status}`}>{j.status}</span>
+                        <span className="id">{j.id.slice(0, 8)}</span>
+                        <span className="worker">
+                          {j.workerId ? j.workerId.slice(0, 8) : '—'} · {relTime(j.createdAt)} ago
+                        </span>
+                      </div>
+                      <div className={`prompt ${j.status === 'done' ? 'dim' : ''}`}>
+                        {j.prompt.replace(/\s+/g, ' ').slice(0, 140)}
+                        {j.prompt.length > 140 ? '…' : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="block">
+              <div className="section-head">
+                <h2>Code updates</h2>
+                <span className="meta">streamed to every worker</span>
+              </div>
+              <div className="updates">
+                {updates.length === 0 ? (
+                  <div className="empty">Summaries from completed jobs will stream in here.</div>
+                ) : (
+                  updates.map((u, i) => (
+                    <div className="update" key={i}>
+                      <div className="time">
+                        {new Date(u.at).toLocaleTimeString()} · {(u.workerId || 'external').slice(0, 8)}
+                      </div>
+                      <div>{u.summary}</div>
+                      {u.files && u.files.length > 0 && (
+                        <div className="files">
+                          {u.files.slice(0, 4).join(' · ')}
+                          {u.files.length > 4 ? ' · …' : ''}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </GlassWindow>
     </main>
   );
 }

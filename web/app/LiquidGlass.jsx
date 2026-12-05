@@ -2,37 +2,25 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * A glass panel that reacts to light:
- *  - backdrop-filter: blur + saturate → clear-glass look
- *  - pointer-tracked radial highlight → specular reflection
- *  - two offset chromatic highlights  → color fringing like real glass
- *  - gradient rim                     → light-wrap at the edge
- *  - SVG displacement (opt-in)        → subtle refraction on contents
- *  - device tilt (mobile)             → highlight parallax
+ * A single macOS-style glass window. All glass effects are CSS; this
+ * component just wires the pointer into CSS custom properties so the
+ * specular highlight and chromatic fringe track the cursor. Defaults put
+ * the highlight at upper-right, matching the "sun" in the wallpaper.
  */
-export function LiquidGlass({
-  children,
-  className = '',
-  style,
-  distort = false,
-  as: Tag = 'section',
-}) {
+export function GlassWindow({ children }) {
   const ref = useRef(null);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
 
-    el.style.setProperty('--mx', '50%');
-    el.style.setProperty('--my', '35%');
-
     let raf = 0;
     let pending = null;
     const apply = () => {
       raf = 0;
-      if (!pending) return;
-      el.style.setProperty('--mx', pending.x + '%');
-      el.style.setProperty('--my', pending.y + '%');
+      if (!pending || !ref.current) return;
+      ref.current.style.setProperty('--mx', pending.x + '%');
+      ref.current.style.setProperty('--my', pending.y + '%');
       pending = null;
     };
 
@@ -41,17 +29,18 @@ export function LiquidGlass({
       const x = ((e.clientX - rect.left) / rect.width) * 100;
       const y = ((e.clientY - rect.top) / rect.height) * 100;
       pending = {
-        x: Math.max(-20, Math.min(120, x)),
-        y: Math.max(-20, Math.min(120, y)),
+        x: Math.max(-10, Math.min(110, x)),
+        y: Math.max(-10, Math.min(110, y)),
       };
       if (!raf) raf = requestAnimationFrame(apply);
     };
 
     const onTilt = (e) => {
       if (e.beta == null || e.gamma == null) return;
-      const x = 50 + Math.max(-45, Math.min(45, e.gamma));
-      const y = 35 + Math.max(-30, Math.min(30, e.beta / 2));
-      pending = { x, y };
+      pending = {
+        x: 50 + Math.max(-45, Math.min(45, e.gamma)),
+        y: 20 + Math.max(-20, Math.min(20, e.beta / 3)),
+      };
       if (!raf) raf = requestAnimationFrame(apply);
     };
 
@@ -65,11 +54,11 @@ export function LiquidGlass({
   }, []);
 
   return (
-    <Tag ref={ref} className={`liquid-glass ${className}`} style={style}>
-      <div className="lg-specular" />
-      <div className="lg-caustic" />
-      <div className="lg-edge" />
-      <div className={`lg-content ${distort ? 'lg-distort' : ''}`}>{children}</div>
-    </Tag>
+    <div ref={ref} className="window">
+      <div className="specular" />
+      <div className="fringe" />
+      <div className="rim" />
+      <div className="content">{children}</div>
+    </div>
   );
 }

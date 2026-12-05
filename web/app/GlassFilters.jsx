@@ -1,7 +1,9 @@
-// SVG filters reused by any `.liquid-glass` element.
-// `lg-refract` applies a low-frequency turbulence as a displacement map,
-// which warps whatever it's applied to the way thick glass warps what's
-// behind it. We keep the scale small so text stays legible.
+// SVG filter applied via `backdrop-filter: url(...)`.
+// `glass-warp` displaces the backdrop with a slow, low-amplitude fractal
+// noise before the browser blurs it — the shape of distortion you see
+// when looking through thick, slightly uneven glass. Amplitude is
+// deliberately small; the point is subtle refraction, not a liquify
+// effect.
 export function GlassFilters() {
   return (
     <svg
@@ -11,19 +13,19 @@ export function GlassFilters() {
       aria-hidden="true"
     >
       <defs>
-        <filter id="lg-refract" x="-10%" y="-10%" width="120%" height="120%">
+        <filter id="glass-warp" x="0%" y="0%" width="100%" height="100%">
           <feTurbulence
             type="fractalNoise"
-            baseFrequency="0.012 0.018"
+            baseFrequency="0.008 0.012"
             numOctaves="2"
-            seed="7"
+            seed="4"
             result="noise"
           />
-          <feGaussianBlur in="noise" stdDeviation="1.2" result="softNoise" />
+          <feGaussianBlur in="noise" stdDeviation="1.5" result="soft" />
           <feDisplacementMap
             in="SourceGraphic"
-            in2="softNoise"
-            scale="6"
+            in2="soft"
+            scale="10"
             xChannelSelector="R"
             yChannelSelector="G"
           />
