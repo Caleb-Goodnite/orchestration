@@ -80,10 +80,13 @@ if (choice === '1') {
   const name = await ask('name', 'Name for this worker', hostname());
   const project = await ask('project', 'Project folder Claude should work in', process.cwd());
   const tags = await ask('tags', 'Tags (comma separated, optional)', '');
-  run('node', ['src/worker.js'], {
+  const noThink = await ask('no_think', 'Disable Claude thinking? (y/N)', 'n');
+  const env = {
     ORCH_SERVER: server, ORCH_TOKEN: token, ORCH_WORKER_NAME: name,
     ORCH_PROJECT: project, ORCH_WORKER_TAGS: tags,
-  });
+  };
+  if (noThink.toLowerCase() === 'y') env.ORCH_CLAUDE_DISABLE_THINKING = '1';
+  run('node', ['src/worker.js'], env);
 } else if (choice === '3') {
   const server = await askServer();
   const token = await askToken();

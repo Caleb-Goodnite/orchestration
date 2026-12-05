@@ -1,7 +1,5 @@
 /* --------- Orchestra palette --------------------------------------- */
-/* Direction: a dispatch board for a LAN job queue. Paper and ink, like a
-   printed run sheet. One ink color for actions, state colors only for
-   job status. No glass, no glow, no rounded chrome. */
+/* Direction: a dispatch board for a LAN job queue. Paper and ink, like a printed run sheet. One ink color for actions, state colors only for job status. No glass, no glow, no rounded chrome. */
 :root {
   color-scheme: light;
 
