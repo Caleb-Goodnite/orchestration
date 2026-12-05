@@ -101,6 +101,7 @@ function runClaude(prompt, cwd) {
   return new Promise((resolve) => {
     const child = spawn(CLAUDE_BIN, ['-p', prompt], {
       cwd: cwd || PROJECT,
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: DISABLE_THINKING
         ? { ...process.env, CLAUDE_CODE_DISABLE_THINKING: '1' }
         : process.env,
