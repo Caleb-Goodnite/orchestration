@@ -23,6 +23,7 @@ export function Dashboard() {
   const [prompt, setPrompt] = useState('');
   const [tags, setTags] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [theme, setTheme] = useState('light');
   const esRef = useRef(null);
 
   const refresh = async () => {
@@ -36,6 +37,17 @@ export function Dashboard() {
       setWorkers(Array.isArray(w) ? w : []);
       setJobs(Array.isArray(j) ? j : []);
     } catch {}
+  };
+
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme || 'light');
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch {}
   };
 
   useEffect(() => {
@@ -96,6 +108,9 @@ export function Dashboard() {
           <span><span className="k">queued</span><span className="v">{health?.queued ?? '—'}</span></span>
           <span><span className="k">jobs</span><span className="v">{health?.jobs ?? '—'}</span></span>
         </div>
+        <button className="btn quiet" onClick={toggleTheme} aria-label="Toggle dark mode">
+          {theme === 'dark' ? 'Light' : 'Dark'}
+        </button>
         <button className="btn quiet" onClick={broadcast} title="Broadcast a context update to every worker">
           Broadcast
         </button>
@@ -150,6 +165,11 @@ export function Dashboard() {
 
       <section className="main">
         <div className="jobs">
+          {health?.error && (
+            <div className="alert" role="alert">
+              Coordinator rejected the request: {health.error}. Set ORCH_TOKEN for the web server to match the coordinator's token, then restart it.
+            </div>
+          )}
           <div className="jobs-head">
             <h1>Jobs</h1>
             <span className="meta">
