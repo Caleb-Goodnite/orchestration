@@ -19,8 +19,26 @@ ORCH_TOKEN=pick-a-shared-secret node src/server.js
 # -> listening on http://0.0.0.0:7777
 ```
 
-Open `http://<coordinator-host>:7777/` for the dashboard. Paste the token
-into the box at the top (stored in localStorage).
+Open `http://<coordinator-host>:7777/` for the minimal built-in dashboard,
+or run the Next.js liquid-glass UI (see below).
+
+## Liquid-glass UI (Next.js, optional)
+
+A nicer dashboard lives in `web/`. It proxies to the coordinator, so the
+shared token stays server-side. Pointer-tracked specular highlights, offset
+chromatic caustics, a gradient rim, and an animated color field behind the
+backdrop blur give the panels a real-glass feel.
+
+```sh
+cd web
+npm install
+ORCH_SERVER=http://<coordinator-host>:7777 \
+ORCH_TOKEN=pick-a-shared-secret \
+npm run dev
+# -> http://localhost:3000
+```
+
+For production: `npm run build && npm start`.
 
 ## Start a worker (on each Claude account's machine)
 
