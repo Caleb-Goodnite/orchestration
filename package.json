@@ -1,0 +1,15 @@
+{
+  "name": "claude-orchestra",
+  "version": "0.1.0",
+  "description": "LAN orchestration for multiple Claude Code accounts",
+  "type": "module",
+  "bin": {
+    "orch": "./src/cli.js"
+  },
+  "scripts": {
+    "server": "node src/server.js",
+    "worker": "node src/worker.js",
+    "submit": "node src/cli.js"
+  },
+  "dependencies": {}
+}

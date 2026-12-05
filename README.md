@@ -1,0 +1,84 @@
+# Claude Orchestra (V1)
+
+LAN orchestration for 4-5 Claude Code accounts. One **coordinator** keeps a
+job queue and a registry of **workers**; each worker runs on a machine that
+has a logged-in `claude` CLI and a local copy of the shared project. Jobs are
+dispatched to the least-loaded online worker, so usage spreads across
+accounts. When a worker finishes, a short summary (plus any file paths it
+mentioned) is broadcast to every other worker and appended to that worker's
+`context/updates.md`, which gets stitched into the prompt on the next job so
+workers stay in sync on recent changes.
+
+No external deps. Requires Node 18+ (uses global `fetch`) and the `claude`
+CLI on each worker machine, logged into that machine's Claude account.
+
+## Start the coordinator (one machine on the LAN)
+
+```sh
+ORCH_TOKEN=pick-a-shared-secret node src/server.js
+# -> listening on http://0.0.0.0:7777
+```
+
+Open `http://<coordinator-host>:7777/` for the dashboard. Paste the token
+into the box at the top (stored in localStorage).
+
+## Start a worker (on each Claude account's machine)
+
+```sh
+ORCH_SERVER=http://<coordinator-host>:7777 \
+ORCH_TOKEN=pick-a-shared-secret \
+ORCH_WORKER_NAME=davids-mac \
+ORCH_PROJECT=/path/to/the/shared/project \
+node src/worker.js
+```
+
+The worker will:
+1. Register, heartbeat every 20s, hold an SSE stream for incoming jobs.
+2. Run each job as `claude -p "<prompt>"` from `ORCH_PROJECT`.
+3. Report the result back with a one-line summary + any file paths mentioned.
+4. Subscribe to the global update stream; append other workers' summaries to
+   `<project>/context/updates.md`. The next job's prompt includes the tail of
+   that file so the worker is aware of recent changes.
+
+## Submit work
+
+```sh
+ORCH_SERVER=http://<coordinator-host>:7777 ORCH_TOKEN=pick-a-shared-secret \
+  node src/cli.js submit "Refactor src/api/users.ts to use the new DB client"
+
+node src/cli.js workers    # see who's online
+node src/cli.js list       # last 100 jobs
+node src/cli.js get <id>   # full result
+node src/cli.js broadcast "Just merged the auth rewrite on main"
+```
+
+Or use the dashboard form.
+
+### Routing
+
+Tag a job (`--tag frontend`) and only workers whose tags include `frontend`
+are eligible. Among eligible online workers, the one with the fewest
+in-flight jobs wins; ties broken by fewest-done (keeps the spread fair).
+
+## Env vars
+
+| var | default | notes |
+|---|---|---|
+| `ORCH_PORT` | 7777 | coordinator |
+| `ORCH_HOST` | 0.0.0.0 | coordinator bind |
+| `ORCH_TOKEN` | `dev-token` | **change this** - shared bearer token |
+| `ORCH_JOB_TIMEOUT_MS` | 600000 | job re-queued if worker goes silent |
+| `ORCH_SERVER` | `http://127.0.0.1:7777` | worker + cli |
+| `ORCH_WORKER_NAME` | hostname | worker display name |
+| `ORCH_WORKER_TAGS` | `` | comma-separated routing tags |
+| `ORCH_PROJECT` | cwd | project root the worker runs `claude` in |
+| `ORCH_CLAUDE_BIN` | `claude` | override path to the Claude CLI |
+
+## Not in V1
+
+- No git sync. `context/updates.md` carries human-readable summaries, not
+  diffs. Workers should be in a repo and pull on their own cadence.
+- No per-account rate-limit awareness - dispersion is by in-flight count,
+  which is a decent proxy but not real quota tracking.
+- No TLS. Run inside a trusted LAN or tunnel.
+- Jobs stored in memory on the coordinator; restart loses the queue.

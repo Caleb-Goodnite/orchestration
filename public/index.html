@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Claude Orchestra</title>
+<style>
+  body { font: 14px ui-monospace, Menlo, monospace; margin: 24px; max-width: 1000px; }
+  h1 { margin: 0 0 16px; font-size: 18px; }
+  h2 { font-size: 14px; margin: 18px 0 6px; color: #444; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { color: #666; font-weight: 500; }
+  .on { color: #0a7; } .off { color: #a30; }
+  .done { color: #0a7; } .failed { color: #a30; } .running { color: #06a; } .queued { color: #888; }
+  textarea { width: 100%; height: 80px; font: inherit; padding: 6px; }
+  input, button { font: inherit; padding: 4px 8px; }
+  button { cursor: pointer; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .muted { color: #888; }
+  pre { white-space: pre-wrap; background: #f6f6f6; padding: 8px; border-radius: 4px; max-height: 240px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Claude Orchestra</h1>
+
+<div class="row">
+  <input id="token" placeholder="orch token" style="flex:0 0 220px" />
+  <span class="muted" id="health"></span>
+</div>
+
+<h2>Submit job</h2>
+<textarea id="prompt" placeholder="Prompt (sent to the least-loaded Claude worker)"></textarea>
+<div class="row" style="margin-top:6px">
+  <input id="tags" placeholder="tags (comma-separated, optional)" style="flex:1" />
+  <button id="submit">Submit</button>
+  <button id="broadcast">Broadcast context update</button>
+</div>
+
+<h2>Workers</h2>
+<table id="workers"><thead><tr><th>id</th><th>name</th><th>status</th><th>in-flight</th><th>done</th><th>failed</th><th>tags</th></tr></thead><tbody></tbody></table>
+
+<h2>Recent jobs</h2>
+<table id="jobs"><thead><tr><th>id</th><th>status</th><th>worker</th><th>created</th><th>prompt</th></tr></thead><tbody></tbody></table>
+
+<h2>Live code updates</h2>
+<pre id="updates"></pre>
+
+<script>
+const tokenInput = document.getElementById('token');
+tokenInput.value = localStorage.getItem('orchToken') || 'dev-token';
+tokenInput.oninput = () => localStorage.setItem('orchToken', tokenInput.value);
+const authHeader = () => ({ authorization: 'Bearer ' + tokenInput.value });
+
+async function j(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...authHeader(), ...(opts.headers || {}) } });
+  return r.json();
+}
+
+function escapeHtml(s){return s.replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+
+async function refresh() {
+  try {
+    const h = await j('/health');
+    document.getElementById('health').textContent =
+      `workers=${h.workers} jobs=${h.jobs} queued=${h.queued}`;
+    const ws = await j('/workers');
+    document.querySelector('#workers tbody').innerHTML = ws.map(w =>
+      `<tr><td>${w.id.slice(0,8)}</td><td>${escapeHtml(w.name)}</td>` +
+      `<td class="${w.online?'on':'off'}">${w.online?'online':'offline'}</td>` +
+      `<td>${w.inflight}</td><td>${w.done}</td><td>${w.failed}</td>` +
+      `<td>${(w.tags||[]).join(', ')}</td></tr>`).join('');
+    const js = await j('/jobs');
+    document.querySelector('#jobs tbody').innerHTML = js.map(x =>
+      `<tr><td>${x.id.slice(0,8)}</td><td class="${x.status}">${x.status}</td>` +
+      `<td>${(x.workerId||'-').slice(0,8)}</td>` +
+      `<td>${new Date(x.createdAt).toLocaleTimeString()}</td>` +
+      `<td>${escapeHtml(x.prompt).slice(0,120)}</td></tr>`).join('');
+  } catch {}
+}
+
+document.getElementById('submit').onclick = async () => {
+  const prompt = document.getElementById('prompt').value.trim();
+  if (!prompt) return;
+  const tags = document.getElementById('tags').value.split(',').map(s=>s.trim()).filter(Boolean);
+  await j('/jobs', { method: 'POST', body: JSON.stringify({ prompt, tags }) });
+  document.getElementById('prompt').value = '';
+  refresh();
+};
+document.getElementById('broadcast').onclick = async () => {
+  const summary = window.prompt('Context update summary to broadcast:');
+  if (!summary) return;
+  await j('/updates', { method: 'POST', body: JSON.stringify({ summary }) });
+};
+
+const updates = document.getElementById('updates');
+const es = new EventSource('/events');
+es.addEventListener('update', e => {
+  const u = JSON.parse(e.data);
+  updates.textContent = `[${new Date(u.at).toLocaleTimeString()}] (${(u.workerId||'external').slice(0,8)}) ${u.summary}\n` + updates.textContent;
+});
+
+setInterval(refresh, 2000);
+refresh();
+</script>
+</body>
+</html>
