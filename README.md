@@ -15,8 +15,15 @@ CLI on each worker machine, logged into that machine's Claude account.
 ## Start the coordinator (one machine on the LAN)
 
 ```sh
-ORCH_TOKEN=pick-a-shared-secret node src/server.js
+./server.sh pick-a-shared-secret
 # -> listening on http://0.0.0.0:7777
+```
+
+`server.sh` takes `[token] [port]`, both optional (defaults: `dev-token`,
+`7777`). It prints the LAN address workers should use. The long form:
+
+```sh
+ORCH_TOKEN=pick-a-shared-secret node src/server.js
 ```
 
 Open `http://<coordinator-host>:7777/` for the built-in dashboard,
@@ -41,6 +48,15 @@ npm run dev
 For production: `npm run build && npm start`.
 
 ## Start a worker (on each Claude account's machine)
+
+```sh
+./client.sh http://<coordinator-host>:7777 pick-a-shared-secret account-1 /path/to/the/shared/project
+```
+
+`client.sh` takes `[coordinator] [token] [name] [project]`, all optional —
+defaults are `http://127.0.0.1:7777`, `dev-token`, the machine's hostname,
+and the current folder. It refuses to start if `claude` is not installed.
+The long form:
 
 ```sh
 ORCH_SERVER=http://<coordinator-host>:7777 \
@@ -116,24 +132,20 @@ secret and use it everywhere; the examples below call it `pick-a-shared-secret`.
 ```sh
 git clone https://github.com/Caleb-Goodnite/orchestration.git
 cd orchestration
-ORCH_TOKEN=pick-a-shared-secret node src/server.js
+./server.sh pick-a-shared-secret
 ```
 
-Note the machine's LAN address (`ipconfig getifaddr en0` on macOS, or
-`hostname -I` on Linux). The coordinator prints `http://0.0.0.0:7777`.
+`server.sh` prints the LAN address workers should use, so you don't have to
+look it up.
 
 2. Workers, once per Claude account, each on its own machine. Point
-`ORCH_PROJECT` at a local checkout of the repo the jobs should edit:
+the project argument at a local checkout of the repo the jobs should edit:
 
 ```sh
-ORCH_SERVER=http://<coordinator-lan-ip>:7777 \
-ORCH_TOKEN=pick-a-shared-secret \
-ORCH_WORKER_NAME=account-1 \
-ORCH_PROJECT=/path/to/the/shared/project \
-node src/worker.js
+./client.sh http://<coordinator-lan-ip>:7777 pick-a-shared-secret account-1 /path/to/the/shared/project
 ```
 
-Repeat with a different `ORCH_WORKER_NAME` for each account. Add
+Repeat with a different name for each account. Add
 `ORCH_WORKER_TAGS=frontend` (comma-separated) to limit which jobs a worker
 takes.
 
