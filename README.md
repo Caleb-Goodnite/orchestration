@@ -47,15 +47,12 @@ ORCH_SERVER=http://<coordinator-host>:7777 \
 ORCH_TOKEN=pick-a-shared-secret \
 ORCH_WORKER_NAME=davids-mac \
 ORCH_PROJECT=/path/to/the/shared/project \
-ORCH_CLAUDE_DISABLE_THINKING=1 \
 node src/worker.js
 ```
 
 The worker will:
 1. Register, heartbeat every 20s, hold an SSE stream for incoming jobs.
-2. Run each job as `claude -p "<prompt>"` from `ORCH_PROJECT`. Set
-   `ORCH_CLAUDE_DISABLE_THINKING=1` when the selected model or gateway rejects
-   Claude Code's `thinking` request parameter.
+2. Run each job as `claude -p "<prompt>"` from `ORCH_PROJECT`.
 3. Report the result back with a one-line summary + any file paths mentioned.
 4. Subscribe to the global update stream; append other workers' summaries to
    `<project>/context/updates.md`. The next job's prompt includes the tail of
@@ -94,7 +91,6 @@ in-flight jobs wins; ties broken by fewest-done (keeps the spread fair).
 | `ORCH_WORKER_TAGS` | `` | comma-separated routing tags |
 | `ORCH_PROJECT` | cwd | project root the worker runs `claude` in |
 | `ORCH_CLAUDE_BIN` | `claude` | override path to the Claude CLI |
-| `ORCH_CLAUDE_DISABLE_THINKING` | `` | set to `1` to omit Claude Code's `thinking` request parameter |
 
 ## Not in V1
 
