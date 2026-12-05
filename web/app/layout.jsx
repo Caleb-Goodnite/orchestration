@@ -1,18 +1,16 @@
 import './globals.css';
-import { LightField } from './LightField.jsx';
-import { GlassFilters } from './GlassFilters.jsx';
+import { GlassLightSource } from './LiquidGlass.jsx';
 
 export const metadata = {
-  title: 'Claude Orchestra',
-  description: 'LAN orchestration for multiple Claude Code accounts.',
+  title: 'Orchestra',
+  description: 'Claude Code orchestration for the LAN.',
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
-        <LightField />
-        <GlassFilters />
+        <GlassLightSource />
         {children}
       </body>
     </html>

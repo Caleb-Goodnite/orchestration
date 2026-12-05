@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { GlassWindow } from './LiquidGlass.jsx';
 
 const api = (path, opts) =>
   fetch('/api/proxy' + path, {
@@ -8,7 +7,7 @@ const api = (path, opts) =>
     headers: { 'content-type': 'application/json', ...(opts?.headers || {}) },
   }).then((r) => r.json());
 
-function relTime(ts) {
+function rel(ts) {
   const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (s < 60) return s + 's';
   if (s < 3600) return Math.floor(s / 60) + 'm';
@@ -46,7 +45,7 @@ export function Dashboard() {
     es.addEventListener('update', (e) => {
       try {
         const u = JSON.parse(e.data);
-        setUpdates((prev) => [u, ...prev].slice(0, 50));
+        setUpdates((prev) => [u, ...prev].slice(0, 30));
       } catch {}
     });
     esRef.current = es;
@@ -84,151 +83,132 @@ export function Dashboard() {
   const onlineCount = workers.filter((w) => w.online).length;
 
   return (
-    <main className="page">
-      <GlassWindow>
-        <div className="titlebar">
-          <div className="title">
-            Orchestra <span className="dim">· claude code · LAN</span>
+    <div className="app">
+      <header className="toolbar material">
+        <div className="brand">
+          <span className="dot" />
+          Orchestra
+          <span className="sub">Claude Code · LAN</span>
+        </div>
+        <div className="spacer" />
+        <div className="stats">
+          <span><span className="k">workers</span><span className="v">{onlineCount}/{workers.length || 0}</span></span>
+          <span><span className="k">queued</span><span className="v">{health?.queued ?? '—'}</span></span>
+          <span><span className="k">jobs</span><span className="v">{health?.jobs ?? '—'}</span></span>
+        </div>
+        <button className="btn quiet" onClick={broadcast} title="Broadcast a context update to every worker">
+          Broadcast
+        </button>
+      </header>
+
+      <aside className="sidebar material">
+        <div className="sb-section">
+          <div className="sb-head">
+            <span>Workers</span>
+            <span className="count">{onlineCount}/{workers.length || 0}</span>
           </div>
-          <div className="stats">
-            <span><span className="k">workers</span><span className="v">{onlineCount}/{workers.length || 0}</span></span>
-            <span><span className="k">queued</span><span className="v">{health?.queued ?? '—'}</span></span>
-            <span><span className="k">jobs</span><span className="v">{health?.jobs ?? '—'}</span></span>
-          </div>
+          {workers.length === 0 ? (
+            <div className="sb-empty">
+              None yet. Start a worker with <code>node src/worker.js</code> on each machine.
+            </div>
+          ) : (
+            workers.map((w) => (
+              <div className="sb-item" key={w.id} title={w.id}>
+                <span className={`dot ${w.online ? 'on' : 'off'}`} />
+                <span className="name">{w.name}</span>
+                <span className="load">{w.inflight}·{w.done}</span>
+              </div>
+            ))
+          )}
         </div>
 
-        <div className="body">
-          <div className="col">
-            <div className="block submit">
-              <div className="section-head">
-                <h2>Dispatch</h2>
-                <span className="meta">least-loaded worker wins</span>
+        <div className="sb-divider" />
+
+        <div className="sb-section">
+          <div className="sb-head">
+            <span>Updates</span>
+            <span className="count">{updates.length || 0}</span>
+          </div>
+        </div>
+        <div className="sb-updates">
+          {updates.length === 0 ? (
+            <div className="sb-empty">Summaries from completed jobs stream in here.</div>
+          ) : (
+            updates.map((u, i) => (
+              <div className="sb-update" key={i}>
+                <div className="time">
+                  {new Date(u.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {' · '}
+                  {(u.workerId || 'external').slice(0, 6)}
+                </div>
+                <div className="text">{u.summary}</div>
               </div>
-              <textarea
-                placeholder="Describe the change. e.g. Refactor src/api/users.ts to use the new DB client."
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
-                }}
+            ))
+          )}
+        </div>
+      </aside>
+
+      <section className="main">
+        <div className="jobs">
+          <div className="jobs-head">
+            <h1>Jobs</h1>
+            <span className="meta">
+              {jobs.length === 0 ? 'nothing dispatched yet' : `${jobs.length} total · showing last ${Math.min(jobs.length, 50)}`}
+            </span>
+          </div>
+
+          {jobs.length === 0 ? (
+            <div className="empty">
+              <div><strong>No jobs yet.</strong></div>
+              <div style={{ marginTop: 6 }}>Describe a change below and press ⌘↵ to dispatch.</div>
+            </div>
+          ) : (
+            jobs.slice(0, 50).map((j) => (
+              <div className="job" key={j.id}>
+                <span className={`status ${j.status}`}>
+                  <span className="d" />
+                  {j.status}
+                </span>
+                <div className={`prompt ${j.status === 'done' ? 'dim' : ''}`}>
+                  {j.prompt.replace(/\s+/g, ' ').slice(0, 180)}
+                  {j.prompt.length > 180 ? '…' : ''}
+                </div>
+                <div className="meta">
+                  <div className="id">{j.id.slice(0, 8)}</div>
+                  <div>{j.workerId ? j.workerId.slice(0, 6) : '—'} · {rel(j.createdAt)}</div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="composer">
+          <div className="composer-wrap">
+            <textarea
+              placeholder="Describe a change for the next available Claude worker. ⌘↵ to dispatch."
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
+              }}
+            />
+            <div className="composer-row">
+              <input
+                name="tags"
+                placeholder="tags, optional"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
               />
-              <div className="actions">
-                <input
-                  placeholder="tags (optional)"
-                  value={tags}
-                  onChange={(e) => setTags(e.target.value)}
-                  style={{ width: 180 }}
-                />
-                <span className="spacer" />
-                <button onClick={broadcast} title="Broadcast a context update to all workers">
-                  Broadcast
-                </button>
-                <button
-                  className="primary"
-                  onClick={submit}
-                  disabled={submitting || !prompt.trim()}
-                >
-                  {submitting ? 'Dispatching' : 'Dispatch'}
-                  <span style={{ opacity: 0.5, marginLeft: 6 }}>⌘↵</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="block">
-              <div className="section-head">
-                <h2>Workers</h2>
-                <span className="meta">{onlineCount} online</span>
-              </div>
-              {workers.length === 0 ? (
-                <div className="empty">
-                  No workers yet. Run <code>node src/worker.js</code> on each Claude machine.
-                </div>
-              ) : (
-                <div className="list">
-                  {workers.map((w) => (
-                    <div className="row" key={w.id}>
-                      <span className={`status ${w.online ? 'on' : 'off'}`}>
-                        {w.online ? 'online' : 'offline'}
-                      </span>
-                      <div className="name">
-                        {w.name}
-                        <span className="sub">{w.id.slice(0, 8)}</span>
-                      </div>
-                      <div className="num">
-                        <span className="k">in </span>{w.inflight}
-                        <span className="k" style={{ marginLeft: 10 }}>done </span>{w.done}
-                        {w.failed ? (
-                          <>
-                            <span className="k" style={{ marginLeft: 10 }}>fail </span>
-                            {w.failed}
-                          </>
-                        ) : null}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="col">
-            <div className="block">
-              <div className="section-head">
-                <h2>Jobs</h2>
-                <span className="meta">last {Math.min(jobs.length, 8)}</span>
-              </div>
-              {jobs.length === 0 ? (
-                <div className="empty">Nothing dispatched yet.</div>
-              ) : (
-                <div className="list">
-                  {jobs.slice(0, 8).map((j) => (
-                    <div className="job" key={j.id}>
-                      <div className="head">
-                        <span className={`status ${j.status}`}>{j.status}</span>
-                        <span className="id">{j.id.slice(0, 8)}</span>
-                        <span className="worker">
-                          {j.workerId ? j.workerId.slice(0, 8) : '—'} · {relTime(j.createdAt)} ago
-                        </span>
-                      </div>
-                      <div className={`prompt ${j.status === 'done' ? 'dim' : ''}`}>
-                        {j.prompt.replace(/\s+/g, ' ').slice(0, 140)}
-                        {j.prompt.length > 140 ? '…' : ''}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="block">
-              <div className="section-head">
-                <h2>Code updates</h2>
-                <span className="meta">streamed to every worker</span>
-              </div>
-              <div className="updates">
-                {updates.length === 0 ? (
-                  <div className="empty">Summaries from completed jobs will stream in here.</div>
-                ) : (
-                  updates.map((u, i) => (
-                    <div className="update" key={i}>
-                      <div className="time">
-                        {new Date(u.at).toLocaleTimeString()} · {(u.workerId || 'external').slice(0, 8)}
-                      </div>
-                      <div>{u.summary}</div>
-                      {u.files && u.files.length > 0 && (
-                        <div className="files">
-                          {u.files.slice(0, 4).join(' · ')}
-                          {u.files.length > 4 ? ' · …' : ''}
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
+              <span className="flex" />
+              <span className="hint">Dispatches to the least-loaded worker</span>
+              <button className="btn prominent" onClick={submit} disabled={submitting || !prompt.trim()}>
+                {submitting ? 'Dispatching' : 'Dispatch'}
+                <span className="kbd">⌘↵</span>
+              </button>
             </div>
           </div>
         </div>
-      </GlassWindow>
-    </main>
+      </section>
+    </div>
   );
 }
