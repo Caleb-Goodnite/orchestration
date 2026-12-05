@@ -19,15 +19,15 @@ ORCH_TOKEN=pick-a-shared-secret node src/server.js
 # -> listening on http://0.0.0.0:7777
 ```
 
-Open `http://<coordinator-host>:7777/` for the minimal built-in dashboard,
-or run the Next.js liquid-glass UI (see below).
+Open `http://<coordinator-host>:7777/` for the built-in dashboard,
+or run the Next.js UI (see below).
 
-## Liquid-glass UI (Next.js, optional)
+## Next.js UI (optional)
 
-A nicer dashboard lives in `web/`. It proxies to the coordinator, so the
-shared token stays server-side. Pointer-tracked specular highlights, offset
-chromatic caustics, a gradient rim, and an animated color field behind the
-backdrop blur give the panels a real-glass feel.
+A fuller dashboard lives in `web/`. It proxies to the coordinator, so the
+shared token stays server-side. It follows `antislop.md`: flat paper-and-ink
+surfaces, square corners, no glass, no glow, and color used only for job
+status and the dispatch action.
 
 ```sh
 cd web
@@ -100,3 +100,61 @@ in-flight jobs wins; ties broken by fewest-done (keeps the spread fair).
   which is a decent proxy but not real quota tracking.
 - No TLS. Run inside a trusted LAN or tunnel.
 - Jobs stored in memory on the coordinator; restart loses the queue.
+
+## Setup
+
+You need Node 18 or newer on every machine, and the `claude` CLI installed
+and logged in on each worker machine (one Claude account per machine). All
+machines must be able to reach the coordinator over the LAN. Pick one shared
+secret and use it everywhere; the examples below call it `pick-a-shared-secret`.
+
+1. Coordinator, on one machine:
+
+```sh
+git clone https://github.com/Caleb-Goodnite/orchestration.git
+cd orchestration
+ORCH_TOKEN=pick-a-shared-secret node src/server.js
+```
+
+Note the machine's LAN address (`ipconfig getifaddr en0` on macOS, or
+`hostname -I` on Linux). The coordinator prints `http://0.0.0.0:7777`.
+
+2. Workers, once per Claude account, each on its own machine. Point
+`ORCH_PROJECT` at a local checkout of the repo the jobs should edit:
+
+```sh
+ORCH_SERVER=http://<coordinator-lan-ip>:7777 \
+ORCH_TOKEN=pick-a-shared-secret \
+ORCH_WORKER_NAME=account-1 \
+ORCH_PROJECT=/path/to/the/shared/project \
+node src/worker.js
+```
+
+Repeat with a different `ORCH_WORKER_NAME` for each account. Add
+`ORCH_WORKER_TAGS=frontend` (comma-separated) to limit which jobs a worker
+takes.
+
+3. Check it. Open `http://<coordinator-lan-ip>:7777/`, type the shared token
+into the token field, and confirm the workers show as online. For the Next.js
+dashboard instead:
+
+```sh
+cd web
+npm install
+ORCH_SERVER=http://<coordinator-lan-ip>:7777 \
+ORCH_TOKEN=pick-a-shared-secret \
+npm run dev
+```
+
+Then open `http://localhost:3000`. The token stays on the server there, so
+there is no token field.
+
+4. Send work, from the dashboard or the CLI:
+
+```sh
+ORCH_SERVER=http://<coordinator-lan-ip>:7777 ORCH_TOKEN=pick-a-shared-secret \
+  node src/cli.js submit "Add a README section for the deploy steps"
+```
+
+The least-loaded online worker runs it. `node src/cli.js workers` lists who
+is connected.

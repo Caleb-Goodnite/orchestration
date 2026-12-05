@@ -84,11 +84,11 @@ export function Dashboard() {
 
   return (
     <div className="app">
-      <header className="toolbar material">
+      <header className="toolbar">
         <div className="brand">
-          <span className="dot" />
+          <span className="mark">ORCH</span>
           Orchestra
-          <span className="sub">Claude Code · LAN</span>
+          <span className="sub">Claude Code, LAN</span>
         </div>
         <div className="spacer" />
         <div className="stats">
@@ -101,7 +101,7 @@ export function Dashboard() {
         </button>
       </header>
 
-      <aside className="sidebar material">
+      <aside className="sidebar">
         <div className="sb-section">
           <div className="sb-head">
             <span>Workers</span>
@@ -114,7 +114,7 @@ export function Dashboard() {
           ) : (
             workers.map((w) => (
               <div className="sb-item" key={w.id} title={w.id}>
-                <span className={`dot ${w.online ? 'on' : 'off'}`} />
+                <span className={`state ${w.online ? 'on' : 'off'}`}>{w.online ? 'online' : 'offline'}</span>
                 <span className="name">{w.name}</span>
                 <span className="load">{w.inflight}·{w.done}</span>
               </div>
@@ -160,15 +160,12 @@ export function Dashboard() {
           {jobs.length === 0 ? (
             <div className="empty">
               <div><strong>No jobs yet.</strong></div>
-              <div style={{ marginTop: 6 }}>Describe a change below and press ⌘↵ to dispatch.</div>
+              <div style={{ marginTop: 6 }}>Write the change below and press Cmd+Enter to dispatch.</div>
             </div>
           ) : (
             jobs.slice(0, 50).map((j) => (
               <div className="job" key={j.id}>
-                <span className={`status ${j.status}`}>
-                  <span className="d" />
-                  {j.status}
-                </span>
+                <span className={`status ${j.status}`}>{j.status}</span>
                 <div className={`prompt ${j.status === 'done' ? 'dim' : ''}`}>
                   {j.prompt.replace(/\s+/g, ' ').slice(0, 180)}
                   {j.prompt.length > 180 ? '…' : ''}
@@ -185,7 +182,7 @@ export function Dashboard() {
         <div className="composer">
           <div className="composer-wrap">
             <textarea
-              placeholder="Describe a change for the next available Claude worker. ⌘↵ to dispatch."
+              placeholder="Describe a change for the next available Claude worker. Cmd+Enter to dispatch."
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
@@ -203,7 +200,7 @@ export function Dashboard() {
               <span className="hint">Dispatches to the least-loaded worker</span>
               <button className="btn prominent" onClick={submit} disabled={submitting || !prompt.trim()}>
                 {submitting ? 'Dispatching' : 'Dispatch'}
-                <span className="kbd">⌘↵</span>
+                <span className="kbd">Cmd+Enter</span>
               </button>
             </div>
           </div>
