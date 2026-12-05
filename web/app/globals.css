@@ -1,28 +1,33 @@
-/* --------- Apple-ish system palette ------------------------------ */
+/* --------- Warm-neutral AI-tool palette --------------------------- */
+/* Inspired by Claude.ai dark mode / Linear / ChatGPT — monochrome warm
+   with color reserved for state. No gradient lightshow. */
 :root {
   color-scheme: dark;
 
-  --label:        rgba(255, 255, 255, 0.92);
-  --label-2:      rgba(255, 255, 255, 0.60);
-  --label-3:      rgba(255, 255, 255, 0.38);
-  --label-4:      rgba(255, 255, 255, 0.22);
+  /* Warm off-whites for text (Claude's cream ink). */
+  --label:        #ebe6dd;
+  --label-2:      rgba(235, 230, 221, 0.62);
+  --label-3:      rgba(235, 230, 221, 0.40);
+  --label-4:      rgba(235, 230, 221, 0.22);
 
-  --sep:          rgba(255, 255, 255, 0.08);
-  --sep-2:        rgba(255, 255, 255, 0.14);
+  --sep:          rgba(235, 230, 221, 0.07);
+  --sep-2:        rgba(235, 230, 221, 0.14);
 
-  --blue:    #0a84ff;
-  --green:   #30d158;
-  --orange:  #ff9f0a;
-  --red:     #ff453a;
-  --purple:  #bf5af2;
-  --yellow:  #ffd60a;
-  --gray:    #8e8e93;
+  /* State colors — muted, not saturated. */
+  --accent:  #d97757;   /* Claude-style warm terracotta — only for primary action */
+  --green:   #4ea674;
+  --orange:  #d6a450;
+  --red:     #c86a6a;
+  --blue:    #6a9bc8;
 
-  --chrome:        rgba(28, 28, 32, 0.55);
-  --chrome-2:      rgba(28, 28, 32, 0.68);
-  --canvas:        rgba(22, 22, 26, 0.72);
-  --hover:         rgba(255, 255, 255, 0.06);
-  --selected:      rgba(255, 255, 255, 0.10);
+  /* Glass chrome tuned to a warm near-black so panels read as
+     "slightly lifted" rather than showy. */
+  --bg:            #15130f;
+  --chrome:        rgba(36, 32, 28, 0.62);
+  --chrome-2:      rgba(42, 37, 32, 0.78);
+  --canvas:        rgba(22, 20, 17, 0.78);
+  --hover:         rgba(235, 230, 221, 0.05);
+  --selected:      rgba(235, 230, 221, 0.09);
 
   --sans:    -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
   --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
@@ -44,21 +49,24 @@ html, body {
   overflow: hidden;
 }
 
-/* --------- Wallpaper: muted Tahoe-inspired gradient --------------- */
+/* --------- Wallpaper: warm charcoal, barely-there luminance ------- */
+/* One soft warm highlight gives the glass something to blur, but the
+   piece reads as monochrome at a glance. */
 body {
   background:
-    radial-gradient(1200px 900px at 82% -10%, #ff8a66 0%, rgba(255, 138, 102, 0) 55%),
-    radial-gradient(900px 900px at -10% 30%, #7a5fff 0%, rgba(122, 95, 255, 0) 55%),
-    radial-gradient(1100px 900px at 60% 110%, #ff5a8a 0%, rgba(255, 90, 138, 0) 50%),
-    linear-gradient(180deg, #1a1030 0%, #2a142f 50%, #1a0e22 100%);
+    radial-gradient(900px 700px at 78% -10%, rgba(217, 119, 87, 0.08) 0%, rgba(217, 119, 87, 0) 60%),
+    radial-gradient(800px 700px at 10% 110%, rgba(200, 160, 120, 0.05) 0%, rgba(200, 160, 120, 0) 60%),
+    var(--bg);
 }
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.18);
-  z-index: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.4 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  opacity: 0.03;
+  mix-blend-mode: overlay;
   pointer-events: none;
+  z-index: 0;
 }
 
 button, input, textarea, select {
@@ -312,7 +320,7 @@ button, input, textarea, select {
   line-height: 1.45;
 }
 .composer textarea::placeholder { color: var(--label-3); }
-.composer textarea:focus { border-color: var(--blue); background: rgba(255, 255, 255, 0.08); }
+.composer textarea:focus { border-color: var(--accent); background: rgba(235, 230, 221, 0.08); }
 
 .composer-row { display: flex; align-items: center; gap: 8px; }
 .composer input[name="tags"] {
@@ -347,12 +355,12 @@ button, input, textarea, select {
 .btn:hover { background: rgba(255, 255, 255, 0.14); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.prominent {
-  background: var(--blue);
+  background: var(--accent);
   border-color: transparent;
-  color: white;
+  color: #1a120d;
   font-weight: 600;
 }
-.btn.prominent:hover { filter: brightness(1.08); }
+.btn.prominent:hover { filter: brightness(1.06); }
 .btn.quiet {
   background: transparent;
   border-color: transparent;
