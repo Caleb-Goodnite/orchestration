@@ -5,7 +5,7 @@
 // local `context/updates.md` fed from the coordinator's broadcast channel
 // so the next `claude` invocation sees recent changes from other workers.
 
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, appendFileSync, writeFileSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -17,6 +17,7 @@ const NAME = process.env.ORCH_WORKER_NAME || os.hostname();
 const TAGS = (process.env.ORCH_WORKER_TAGS || '').split(',').map(s => s.trim()).filter(Boolean);
 const PROJECT = resolve(process.env.ORCH_PROJECT || process.cwd());
 const CLAUDE_BIN = process.env.ORCH_CLAUDE_BIN || 'claude';
+const ESTIMATE_MODEL = process.env.ORCH_ESTIMATE_MODEL || 'haiku';
 const ID_FILE = join(os.homedir(), '.claude-orchestra-worker-id');
 
 const WORKER_ID = (() => {
@@ -96,9 +97,9 @@ async function streamUpdates() {
   }
 }
 
-function runClaude(prompt, cwd) {
+function runClaude(prompt, cwd, model) {
   return new Promise((resolve) => {
-    const child = spawn(CLAUDE_BIN, ['-p', prompt], {
+    const child = spawn(CLAUDE_BIN, ['-p', prompt, ...(model ? ['--model', model] : [])], {
       cwd: cwd || PROJECT,
       env: process.env,
     });
@@ -114,26 +115,61 @@ function runClaude(prompt, cwd) {
   });
 }
 
-function summarize(result, prompt) {
+// `git status --porcelain` lines for the project, or null outside a git repo.
+function gitStatus(cwd) {
+  try {
+    return execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .split('\n').filter(Boolean);
+  } catch { return null; }
+}
+
+function summarize(result, prompt, before, cwd) {
   const first = (result.split('\n').find(l => l.trim()) || prompt.slice(0, 80)).trim();
-  const files = [...new Set(
-    (result.match(/(?:^|\s)([A-Za-z0-9_\-./]+\.[A-Za-z0-9]+)(?=[\s:,)]|$)/g) || [])
-      .map(s => s.trim())
-      .filter(s => s.length < 160)
-  )].slice(0, 20);
-  return { summary: first.slice(0, 280), files };
+  const after = before && gitStatus(cwd);
+  // Files whose git status changed during the job; fall back to paths named in the reply.
+  const files = after
+    ? after.filter(l => !before.includes(l)).map(l => l.slice(3).split(' -> ').pop())
+        .filter(f => !f.startsWith('context/'))
+    : (result.match(/(?:^|\s)([A-Za-z0-9_\-./]+\.[A-Za-z0-9]+)(?=[\s:,)]|$)/g) || [])
+        .map(s => s.trim()).filter(s => s.length < 160);
+  return { summary: first.slice(0, 280), files: [...new Set(files)].slice(0, 30) };
+}
+
+let current = null; // { job, cwd, started }
+
+// The coordinator asks how long the current job has left when every worker is
+// busy. A quick, cheap Claude call judges it from the task and the work so far.
+async function answerEstimate(req) {
+  if (!current) return;
+  let progress = '';
+  try {
+    progress = execFileSync('git', ['diff', '--stat'], { cwd: current.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).slice(-3000);
+  } catch {}
+  const prompt =
+    `A Claude Code agent has been working on the task below for ${Math.round(req.elapsedMs / 60000)} minutes. ` +
+    `Estimate how many more minutes it needs. Reply with one number only.\n\n` +
+    `<task>\n${current.job.prompt.slice(0, 4000)}\n</task>\n\n<changes_so_far>\n${progress || '(none yet)'}\n</changes_so_far>`;
+  const { ok, result } = await runClaude(prompt, os.tmpdir(), ESTIMATE_MODEL);
+  const minutes = ok ? parseFloat(result.match(/\d+(\.\d+)?/)?.[0]) : NaN;
+  if (!Number.isFinite(minutes)) return;
+  await post(`/estimates/${req.requestId}`, { workerId: WORKER_ID, minutes }).catch(() => {});
+  console.log(`[worker ${NAME}] estimated ${minutes} min left on the current job`);
 }
 
 async function handleJob(job) {
-  console.log(`[worker ${NAME}] job ${job.id.slice(0, 8)}: ${job.prompt.slice(0, 60)}`);
+  console.log(`[worker ${NAME}] job ${job.id.slice(0, 8)}${job.model ? ` (${job.model})` : ''}: ${job.prompt.slice(0, 60)}`);
   const started = Date.now();
+  const cwd = job.cwd || PROJECT;
+  current = { job, cwd, started };
+  const before = gitStatus(cwd);
   const ctx = existsSync(ctxFile) ? readFileSync(ctxFile, 'utf8').slice(-32 * 1024) : '';
   const prompt =
     `You are one of several Claude workers on a shared project. Recent changes other workers made:\n\n` +
     `<recent_changes>\n${ctx}\n</recent_changes>\n\n` +
     `Your task:\n${job.prompt}\n`;
-  const { ok, result, error } = await runClaude(prompt, job.cwd || PROJECT);
-  const update = ok ? summarize(result, job.prompt) : null;
+  const { ok, result, error } = await runClaude(prompt, cwd, job.model);
+  current = null;
+  const update = ok ? summarize(result, job.prompt, before, cwd) : null;
   try {
     await post(`/jobs/${job.id}/result`, { ok, result, error, update });
   } catch (e) {
@@ -161,6 +197,9 @@ async function streamJobs() {
           const data = /^data: (.+)$/m.exec(p)?.[1];
           if (ev === 'job' && data) {
             try { handleJob(JSON.parse(data)); } catch (e) { console.error(e); }
+          }
+          if (ev === 'estimate' && data) {
+            try { answerEstimate(JSON.parse(data)).catch(() => {}); } catch {}
           }
         }
       }
