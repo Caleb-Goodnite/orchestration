@@ -18,6 +18,9 @@ const TAGS = (process.env.ORCH_WORKER_TAGS || '').split(',').map(s => s.trim()).
 const PROJECT = resolve(process.env.ORCH_PROJECT || process.cwd());
 const CLAUDE_BIN = process.env.ORCH_CLAUDE_BIN || 'claude';
 const ESTIMATE_MODEL = process.env.ORCH_ESTIMATE_MODEL || 'haiku';
+// Optional: let Claude act without asking, e.g. `acceptEdits` so it can change files in the project.
+// Off unless the person running this worker sets it.
+const PERMISSION_MODE = process.env.ORCH_PERMISSION_MODE || '';
 const ID_FILE = join(os.homedir(), '.claude-orchestra-worker-id');
 
 const WORKER_ID = (() => {
@@ -97,9 +100,10 @@ async function streamUpdates() {
   }
 }
 
-function runClaude(prompt, cwd, model) {
+function runClaude(prompt, cwd, model, permissionMode) {
   return new Promise((resolve) => {
-    const child = spawn(CLAUDE_BIN, ['-p', prompt, ...(model ? ['--model', model] : [])], {
+    const args = ['-p', prompt, ...(model ? ['--model', model] : []), ...(permissionMode ? ['--permission-mode', permissionMode] : [])];
+    const child = spawn(CLAUDE_BIN, args, {
       cwd: cwd || PROJECT,
       env: process.env,
     });
@@ -167,7 +171,7 @@ async function handleJob(job) {
     `You are one of several Claude workers on a shared project. Recent changes other workers made:\n\n` +
     `<recent_changes>\n${ctx}\n</recent_changes>\n\n` +
     `Your task:\n${job.prompt}\n`;
-  const { ok, result, error } = await runClaude(prompt, cwd, job.model);
+  const { ok, result, error } = await runClaude(prompt, cwd, job.model, PERMISSION_MODE);
   current = null;
   const update = ok ? summarize(result, job.prompt, before, cwd) : null;
   try {

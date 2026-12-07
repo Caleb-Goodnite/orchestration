@@ -1,0 +1,4 @@
+# Written while running, not source
+logs/
+context/updates.md
+.DS_Store
